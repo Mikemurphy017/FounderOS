@@ -1,0 +1,109 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { PGlite } from "@electric-sql/pglite";
+import { init, store, example } from "../lib/store";
+import { answer, cleanImage } from "../lib/assist";
+import sharp from "sharp";
+test("tenant and role isolation, lifecycle, initialization and quota", async () => {
+  const db = new PGlite();
+  try {
+    const q = (s: string, a: unknown[] = []) => db.query(s, a);
+    await init(q, example);
+    await init(q, example);
+    const owner = {
+      org: "team",
+      id: "f",
+      role: "founder" as const,
+      name: "Founder",
+    };
+    const f = store(q, owner),
+      other = store(q, { ...owner, org: "other", id: "z" }),
+      a = store(q, { ...owner, id: "a", role: "member" }),
+      b = store(q, { ...owner, id: "b", role: "member" });
+    assert.equal((await a.notes()).length, 1);
+    assert.deepEqual(await other.notes(), []);
+    const note = (await a.notes())[0];
+    for (const user of [a, other]) {
+      assert.equal(await user.write({ op: "remove", id: note.id }), false);
+      assert.equal(
+        await user.write({ ...note, op: "save", body: "replacement" }),
+        false,
+      );
+    }
+    assert.equal(await f.write({ ...note, op: "save", body: "updated" }), true);
+    assert.equal((await a.notes())[0].body, "updated");
+    assert.ok(await a.write({ op: "submit", kind: "Approval", body: "Test" }));
+    assert.deepEqual(await b.tickets(), []);
+    assert.deepEqual(await other.tickets(), []);
+    const id = (await f.tickets())[0].id;
+    const decision = {
+      op: "resolve" as const,
+      id,
+      status: "Approved" as const,
+      response: "reviewed",
+    };
+    for (const user of [a, b, other])
+      assert.equal(await user.write(decision), false);
+    assert.ok(await f.write(decision));
+    assert.equal(await f.write(decision), false);
+    assert.equal((await a.tickets())[0].response, "reviewed");
+    for (let i = 0; i < 30; i++) assert.ok(await a.quota());
+    assert.equal(await a.quota(), false);
+    assert.ok(await b.quota());
+  } finally {
+    await db.close();
+  }
+});
+test("reject bad uploads, strip metadata and send vision input with storage off", async (t) => {
+  await assert.rejects(cleanImage("https://invalid.invalid/"));
+  await assert.rejects(cleanImage("data:image/png;base64,AAAA"));
+  const data =
+    "data:image/png;base64," +
+    (
+      await sharp({
+        create: { width: 400, height: 200, channels: 3, background: "white" },
+      })
+        .withExif({ IFD0: { Artist: "Example" } })
+        .png()
+        .toBuffer()
+    ).toString("base64");
+  const cleaned = await cleanImage(data);
+  assert.equal(
+    (await sharp(Buffer.from(cleaned.split(",")[1], "base64")).metadata()).exif,
+    undefined,
+  );
+  t.mock.method(globalThis, "fetch", async (_: string, config: RequestInit) => {
+    const req = JSON.parse(String(config.body));
+    assert.equal(req.store, false);
+    assert.equal(req.input[0].content[1].image_url, cleaned);
+    return Response.json({
+      status: "completed",
+      output: [{ content: [{ type: "output_text", text: "ok" }] }],
+    });
+  });
+  assert.equal(
+    await answer(
+      {
+        op: "ask",
+        images: [data],
+        mode: "Screenshots",
+        question: "test",
+        history: [],
+      },
+      [],
+      "fake",
+    ),
+    "ok",
+  );
+});
+import { diagnose as calculate } from "../lib/diagnose";
+const diagnose = (a: number, b: number, c: number, d: number, e: number) =>
+  calculate(a, b, c, d, e, example.targets!);
+test("meeting interest and follow-through are separate", () => {
+  assert.match(diagnose(23, 34, 27, 1, 1), /hook/);
+  assert.match(diagnose(28, 25, 20, 5, 0), /scheduling/);
+  assert.doesNotMatch(diagnose(28, 25, 20, 5, 0), /hook/);
+  assert.match(diagnose(14, 25, 20, 4, 4), /are met/);
+  assert.match(diagnose(9, 1, 0, 0, 0), /Early/);
+  assert.throws(() => diagnose(21, 40, 20, 1, 2));
+});
