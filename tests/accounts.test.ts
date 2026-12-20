@@ -74,3 +74,25 @@ test("setup, invite, sessions, password change, administrative access and revoca
     await db.close();
   }
 });
+
+import { allowedOrigin } from "../lib/origin";
+test("production accepts exact configured HTTPS origins only", () => {
+  const match = (origin: string | null) =>
+    allowedOrigin(
+      origin,
+      "https://portal.example.org/",
+      "sample.up.railway.app",
+      false,
+    );
+  assert.ok(match("https://portal.example.org"));
+  assert.ok(match("https://sample.up.railway.app"));
+  for (const origin of [
+    null,
+    "null",
+    "http://sample.up.railway.app",
+    "https://other.up.railway.app",
+    "https://sample.up.railway.app.example.org",
+    "https://portal.example.org:8080",
+  ])
+    assert.equal(match(origin), false);
+});

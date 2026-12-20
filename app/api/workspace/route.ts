@@ -1,3 +1,4 @@
+import { allowedOrigin } from "../../../lib/origin";
 import { NextRequest, NextResponse } from "next/server";
 import {
   accounts,
@@ -47,13 +48,13 @@ const fail = (error: string, status = 400) =>
     { status, headers: { "Cache-Control": "no-store" } },
   );
 export async function POST(r: NextRequest) {
-  const origin = memory
-    ? "http://127.0.0.1:3000"
-    : process.env.APP_ORIGIN?.trim().replace(/\/$/, "");
   if (
-    !origin ||
-    r.headers.get("origin") !== origin ||
-    (production && !origin.startsWith("https://"))
+    !allowedOrigin(
+      r.headers.get("origin"),
+      process.env.APP_ORIGIN,
+      process.env.RAILWAY_PUBLIC_DOMAIN,
+      memory,
+    )
   )
     return fail("Check the workspace domain in APP_ORIGIN.", 403);
   if (!r.headers.get("content-type")?.startsWith("application/json"))
