@@ -9,15 +9,23 @@ Use Node 24 and npm. Run `npm ci` then `LOCAL_DEMO=1 npm run dev -- --webpack -H
 ## Railway from GitHub
 
 1. Connect main to a Railway app service, add PostgreSQL and reference its DATABASE_URL from the app. Use the private network. Do not use a shared database with untrusted writers.
-2. Set a stable HTTPS domain. Configure a Clerk application with that origin, invitation-only sign-in and verified accounts. Set NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY before build, CLERK_SECRET_KEY at runtime, and APP_ORIGIN to the exact origin without a trailing slash. Keep secret values in Railway. Never paste keys into chat or Git.
-3. Set MEMBERS_JSON to a JSON object keyed by verified Clerk user IDs, following .env.example. Set the owner to founder. Each permitted employee needs a separate member entry in the same org. No automatic admission based on email or sign-up. Revoke by removing the entry, redeploying and ending the Clerk session. Founder can see all requests for the organization. Members see their own and can read team guides.
+2. Set APP_ORIGIN to the exact HTTPS origin with no trailing slash. Use a password manager to generate a random 48-character alphanumeric FOUNDER_SETUP_CODE. Save it only in Railway and your password manager. Set TEAM_CONFIG_JSON now if using a custom organization. Deploy and open the site.
+3. Enter that code once on the founder setup screen along with your name, email and a different password of at least 14 characters. Keep the password in a password manager. Remove FOUNDER_SETUP_CODE from Railway after setup and redeploy. There is one founder per database. The code cannot reset an existing account.
 4. Set OPENAI_API_KEY and optionally OPENAI_MODEL for a vision-capable Responses model. Review cost limits and data processing terms first. With no key, guides, reviews and manual calculations work while analysis is disabled.
-5. Railway uses npm run build and npm run start. The health probe /api/health checks process liveness only. The first authenticated workspace load creates tables and imports optional team guides once. Database credentials need table creation rights. Guide changes thereafter are managed in the app. No pgvector dependency is needed for this small playbook. The entire current organization guide goes into each AI call.
+5. Railway uses npm run build and npm run start. The health probe /api/health checks process liveness only. The first same-origin workspace check creates tables and imports optional team guides once. Database credentials need table creation rights. Guide changes thereafter are managed in the app. No pgvector dependency is needed for this small playbook. The entire current organization guide goes into each AI call.
 6. Before inviting employees, test a founder, a member and an unlisted account. Confirm denial for unlisted users and isolation between members. Use a synthetic campaign image and check observations against source figures. Check opt-outs and advisor escalations. Confirm revocation. Configure backups, data deletion procedures and spending alerts before using client material.
+
+## Native accounts
+
+Open Team & security to create a member invitation. Deliver the code yourself through a private channel to the intended email address. It works once for 48 hours. The recipient chooses I have an invitation on the login page and enters the invited address, name, password and code. Ownership depends on private delivery. The app does not send email or verify inboxes independently. Creating another invitation replaces a pending code.
+
+Revoke invalidates the session, password and pending invite. Re-inviting that address restores the same member identity and existing request history. Never reuse addresses across people. Founders can read team requests. Members see only their own. Both can change passwords under Security. For a forgotten member password, revoke and re-invite. No email resets or automated founder recovery are provided.
+
+Passwords use salted Node scrypt. Opaque sessions and invitation tokens are stored as hashes. Each account has one active session, expiring after 12 hours. Sign-in replaces the previous session. Server-side checks apply on every request. Revocation blocks subsequent requests but cannot retract information already delivered. Sign out on shared devices. Keep the production database private. Rotate exposed credentials. Monitor account and shared rate limits.
 
 ## Private team configuration
 
-Set TEAM_CONFIG_JSON in the app service variables. Paste the JSON value directly. Never commit live guides, credentials or membership lists. The org must match the desired MEMBERS_JSON entries. Targets are the first day, last day, minimum acceptance percentage, minimum reply percentage and minimum lead count. This example uses synthetic values.
+Set TEAM_CONFIG_JSON in the app service variables. Paste the JSON value directly. Never commit live guides, credentials or membership lists. Use the same org as at founder creation (default team). Targets are the first day, last day, minimum acceptance percentage, minimum reply percentage and minimum lead count. This example uses synthetic values.
 
 ```json
 {"org":"team","notes":[{"title":"Review process","body":"Submit exceptions to the founder."}],"targets":[10,30,22,16,3]}
@@ -34,3 +42,5 @@ The calculator reads the configured workspace targets. Review lists show at most
 ## Verification
 
 Run `npm test` and `npm run build`. For UI tests, run the local demo on port 3000 with a clean database. Install Playwright Chromium or point CHROMIUM_PATH to your Chromium executable, then run `npx playwright test tests/ui.spec.ts`. Tests use synthetic data and a mocked OpenAI response. They do not validate live services.
+
+For the native browser test, use a fresh development server bound to 127.0.0.1 on port 3000. Set LOCAL_AUTH_TEST=1 and a temporary random FOUNDER_SETUP_CODE in both the server and test environments. Run `npx playwright test tests/auth.spec.ts` with LOCAL_DEMO unset. This uses in-memory test data.

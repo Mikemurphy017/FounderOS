@@ -52,7 +52,7 @@ export type Workspace = {
   demo: boolean;
   ai: boolean;
 };
-type Query = (sql: string, args?: unknown[]) => Promise<{ rows: any[] }>;
+export type Query = (sql: string, args?: unknown[]) => Promise<{ rows: any[] }>;
 export async function init(q: Query, config?: Settings) {
   await q(
     "CREATE TABLE IF NOT EXISTS guide(id uuid primary key default gen_random_uuid(),org text not null,title text not null,body text not null,unique(org,title))",

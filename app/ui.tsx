@@ -1,6 +1,6 @@
 "use client";
 import { Check } from "./check";
-import { SignInButton, UserButton, useAuth } from "@clerk/nextjs";
+import { AccountMenu } from "./access";
 import { useState, useRef, useEffect } from "react";
 import {
   AudioLines,
@@ -61,23 +61,6 @@ const cards = [
   "Draft a LinkedIn reply",
 ];
 type Turn = { q: string; a: string };
-export function Secure() {
-  const { isLoaded, isSignedIn, getToken, userId } = useAuth();
-  if (!isLoaded) return <div className="gate">Connecting…</div>;
-  if (!isSignedIn)
-    return (
-      <div className="gate">
-        <strong>FounderOS</strong>
-        <h1>Team sign in</h1>
-        <SignInButton mode="modal">
-          <button className="primary">
-            Sign in <ArrowRight />
-          </button>
-        </SignInButton>
-      </div>
-    );
-  return <Desk key={userId} token={getToken} />;
-}
 function Wave() {
   return (
     <svg
@@ -98,7 +81,7 @@ function Wave() {
     </svg>
   );
 }
-export function Desk({ token }: { token?: () => Promise<string | null> }) {
+export function Desk() {
   const [w, set] = useState<Workspace>(),
     [tab, T] = useState(0),
     [open, O] = useState(false),
@@ -118,15 +101,14 @@ export function Desk({ token }: { token?: () => Promise<string | null> }) {
     input = useRef<HTMLTextAreaElement>(null);
   const founder = w?.user.role === "founder";
   async function request(payload: object) {
-    const jwt = await token?.();
     const res = await fetch("/api/workspace", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: "Bearer " + (jwt || ""),
       },
       body: JSON.stringify(payload),
     });
+    if (res.status === 401) window.location.reload();
     const data = await res.json();
     if (!res.ok) throw Error(data.error);
     return data;
@@ -239,7 +221,6 @@ export function Desk({ token }: { token?: () => Promise<string | null> }) {
         {error && (
           <>
             <button onClick={load}>Retry</button>
-            {token && <UserButton />}
           </>
         )}
       </div>
@@ -283,12 +264,9 @@ export function Desk({ token }: { token?: () => Promise<string | null> }) {
             </div>
           );
         })}
-        <div className="account">
-          {token ? (
-            <UserButton />
-          ) : (
-            <span className="avatar">{w.user.name[0]}</span>
-          )}
+        {!w.demo && <AccountMenu founder={founder} />}
+        <div className="account" style={{ marginTop: w.demo ? "auto" : 0 }}>
+          <span className="avatar">{w.user.name[0]}</span>
           <div>
             {w.user.name}
             <p>{w.user.role}</p>

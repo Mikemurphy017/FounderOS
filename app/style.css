@@ -499,3 +499,68 @@ input {
   padding: 6px;
   margin-top: 4px;
 }
+.entry {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 25% 5%, #d2f5e7, transparent 57%), #edf3f4;
+  padding: 20px;
+}
+.signin {
+  background: white;
+  width: min(100%, 420px);
+  border: 1px solid var(--line);
+  box-shadow: 0 22px 64px #173b3514;
+  padding: clamp(22px, 5vw, 38px);
+  border-radius: 22px;
+}
+.signin .brand {
+  padding: 0;
+  margin-bottom: 26px;
+  font-size: 20px;
+}
+.signin .brand svg {
+  color: var(--green);
+}
+.signin h1 {
+  font-size: 36px;
+}
+.signin label,
+.accountOverlay label {
+  display: block;
+  margin-top: 16px;
+  font-weight: 550;
+  font-size: 13px;
+}
+.signin input {
+  border-radius: 9px;
+  padding: 12px;
+  border: 1px solid #becfcb;
+  margin-top: 5px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.signin button {
+  margin: 18px auto 0;
+}
+.signin .primary {
+  width: 100%;
+  margin-top: 24px;
+}
+.accountOverlay {
+  color: var(--ink);
+  text-align: left;
+}
+.employee,
+.invite {
+  overflow-wrap: anywhere;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.invite {
+  background: #ebf8f3;
+  padding: 14px;
+  margin: 14px 0;
+}
