@@ -23,7 +23,7 @@ export function reference(notes: Note[], question: string, mode: string) {
       return { title, body, score };
     })
     .sort((a, b) => b.score - a.score);
-  let left = 68000;
+  let left = 74000;
   const selected = [];
   for (const { title, body } of ordered) {
     const entry = { title, body };

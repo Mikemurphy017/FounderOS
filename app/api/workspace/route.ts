@@ -146,7 +146,14 @@ export async function POST(r: NextRequest) {
         );
       }
     }
-    if (data?.op !== "load") {
+    let imported;
+    if (data?.op === "importGuides") {
+      if (user.role !== "founder") return fail("Founder access required.", 403);
+      if (size > 2000000) return fail("Guide file too large.", 413);
+      imported = await db.importGuides(data.pack);
+      if (!imported)
+        return fail("Invalid guide file. Check titles and lengths.");
+    } else if (data?.op !== "load") {
       const c = change.safeParse(data);
       if (!c.success) return fail("Check the required fields and length.");
       if (user.role !== "founder" && c.data.op !== "submit")
@@ -180,6 +187,9 @@ export async function POST(r: NextRequest) {
         user,
         targets,
         notes: await db.notes(),
+        personalGuides:
+          user.role === "founder" ? await db.personalGuides() : undefined,
+        imported,
         tickets: await db.tickets(),
         demo,
         ai: !demo && !!process.env.OPENAI_API_KEY,

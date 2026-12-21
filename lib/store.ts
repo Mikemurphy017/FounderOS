@@ -1,3 +1,4 @@
+import { guidePack } from "./guide-pack";
 import { z } from "zod";
 const percent = z.number().min(0).max(100);
 const days = z.number().int().positive();
@@ -47,6 +48,8 @@ export type Ticket = {
 export type Workspace = {
   user: User;
   notes: Note[];
+  personalGuides?: Note[];
+  imported?: { team: number; personal: number };
   targets?: Settings["targets"];
   tickets: Ticket[];
   demo: boolean;
@@ -69,6 +72,9 @@ export async function init(q: Query, config?: Settings) {
   );
   await q(
     "ALTER TABLE guide ADD COLUMN IF NOT EXISTS images jsonb NOT NULL DEFAULT '[]'",
+  );
+  await q(
+    "CREATE TABLE IF NOT EXISTS personal_guide(id uuid primary key default gen_random_uuid(),org text not null,owner_id text not null,title text not null,body text not null,unique(org,owner_id,title))",
   );
   if (!config?.notes.length) return;
   await q(
@@ -119,6 +125,37 @@ export function store(q: Query, u: User) {
           u.org,
         ])
       ).rows as Note[];
+    },
+    async personalGuides() {
+      if (!admin) return [];
+      return (
+        await q(
+          "select id,title,body from personal_guide where org=$1 and owner_id=$2 order by title",
+          [u.org, u.id],
+        )
+      ).rows as Note[];
+    },
+    async importGuides(input: unknown) {
+      if (!admin) return null;
+      const parsed = guidePack.safeParse(input);
+      if (!parsed.success) return null;
+      const { team, founderOnly } = parsed.data;
+      // One statement makes both sections atomic. Never overwrite local edits.
+      const result = await q(
+        `with shared_rows as (
+        insert into guide(org,title,body)
+        select $1,x.title,x.body from jsonb_to_recordset($3::jsonb) as x(title text,body text)
+        where not exists(select 1 from guide g where g.org=$1 and lower(trim(g.title))=lower(x.title))
+        on conflict do nothing returning id
+      ), private_rows as (
+        insert into personal_guide(org,owner_id,title,body)
+        select $1,$2,x.title,x.body from jsonb_to_recordset($4::jsonb) as x(title text,body text)
+        where not exists(select 1 from personal_guide g where g.org=$1 and g.owner_id=$2 and lower(trim(g.title))=lower(x.title))
+        on conflict do nothing returning id
+      ) select (select count(*) from shared_rows)::int as team,(select count(*) from private_rows)::int as personal`,
+        [u.org, u.id, JSON.stringify(team), JSON.stringify(founderOnly)],
+      );
+      return result.rows[0] as { team: number; personal: number };
     },
     async tickets() {
       return (

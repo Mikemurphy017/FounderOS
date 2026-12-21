@@ -1,4 +1,5 @@
 "use client";
+import { GuideImport } from "./guide-import";
 import { ScreenshotBox, Gallery } from "./screenshots";
 import { Check } from "./check";
 import { AccountMenu } from "./access";
@@ -601,6 +602,21 @@ export function Desk() {
               ) : (
                 <>
                   {coverage}
+                  {founder && (
+                    <GuideImport
+                      workspace={w}
+                      busy={busy}
+                      save={async (pack) => {
+                        const result = await request({
+                          op: "importGuides",
+                          pack,
+                        });
+                        set(result);
+                        S("");
+                        return result.imported;
+                      }}
+                    />
+                  )}
                   <label className="search">
                     <Search />
                     <input
@@ -609,7 +625,31 @@ export function Desk() {
                       onChange={(e) => S(e.target.value)}
                     />
                   </label>
-                  {!list.length && <p>No matching guides.</p>}
+                  {founder && !!w.personalGuides?.length && (
+                    <details className="my-4 rounded-xl border border-slate-200 p-4">
+                      <summary className="cursor-pointer font-semibold">
+                        Only you · {w.personalGuides.length} private guides
+                      </summary>
+                      <p className="text-sm my-2">
+                        Excluded from team access and Ask Mike.
+                      </p>
+                      {w.personalGuides
+                        .filter((n) =>
+                          (n.title + " " + n.body)
+                            .toLowerCase()
+                            .includes(filter.toLowerCase()),
+                        )
+                        .map((n) => (
+                          <details className="my-3" key={n.id}>
+                            <summary className="cursor-pointer">
+                              {n.title}
+                            </summary>
+                            <p className="prose">{n.body}</p>
+                          </details>
+                        ))}
+                    </details>
+                  )}
+                  {!list.length && <p>No matching team guides.</p>}
                   {list.map((n) => (
                     <button
                       className="line"

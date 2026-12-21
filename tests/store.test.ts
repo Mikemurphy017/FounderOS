@@ -193,7 +193,7 @@ test("selects relevant approved examples even beyond the prompt size limit", () 
   notes.push({ id: "25", title: "Scheduling", body: "Offer a slot." });
   const refs = reference(notes, "Scheduling", "Ask Mike");
   assert.equal(refs[0].title, "Scheduling");
-  assert.ok(JSON.stringify(refs).length < 68002);
+  assert.ok(JSON.stringify(refs).length < 74002);
 });
 test("separate draft, advice and verified source in either chat mode", async (t) => {
   const reply = {
@@ -272,4 +272,31 @@ test("retry coaching once for a direct request, keeping the source outside the m
   assert.equal(calls, 2);
   assert.equal(result.draft, "What does the existing agreement cover?");
   assert.equal(result.source, "Objections");
+});
+
+test("keep a single reply without a coaching recap and preserve caveats", async (t) => {
+  const draft = "Would a smaller project fit your timeline?";
+  let note = "Ask if a smaller project would fit their timeline.";
+  t.mock.method(globalThis, "fetch", async () => {
+    const text = JSON.stringify({
+      campaign: null,
+      draft,
+      answer: note,
+      guideTitle: "Scope",
+    });
+    return Response.json({
+      status: "completed",
+      output: [{ content: [{ type: "output_text", text }] }],
+    });
+  });
+  const ask = (question = "How should I reply?") =>
+    answer(
+      { op: "ask", question, history: [], images: [], mode: "Ask Mike" },
+      [{ id: "1", title: "Scope", body: "Offer a smaller project." }],
+      "fake",
+    );
+  assert.deepEqual(await ask(), { draft, answer: "", source: "Scope" });
+  assert.equal((await ask("Draft a reply and explain why.")).answer, note);
+  note = "Ask the prospect for permission before sharing.";
+  assert.equal((await ask()).answer, note);
 });

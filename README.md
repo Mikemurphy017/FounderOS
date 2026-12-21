@@ -54,3 +54,9 @@ New corrections include editable copies of the question and answer. Redact them 
 Ask Mike and Reply assistant return separate draft and source fields. Copy reply copies the draft alone. A request for wording may retry once within the same timeout if the first answer sounds like coaching. Both requests use the same redacted inputs and may incur API fees. OPENAI_MODEL overrides the default gpt-5.4-mini. The model must support images and strict structured responses.
 
 Founders can reopen a reviewed correction and choose Create team guide from response. Only the founder response goes into the draft. Add a de-identified situation, review the text and save to share it with the workspace. A New guide can also preview a text or Markdown file locally before saving. Only the saved guides in the current organization supply shared memory. Larger libraries use a limited selection ranked by terms and topic. No automatic inbox, chat, personal memory or private repository access is included.
+
+## Founder guide import
+
+Select Knowledge base → Import guides to review a JSON file locally. The format is `{"format":"FounderOS-guides-v1","team":[{"title":"Example","body":"Approved workflow"}],"founderOnly":[]}`. Use unique titles up to 80 characters and bodies up to 6,000 characters. The two lists support up to 100 entries each. Protect the file as confidential if it contains private material.
+
+Import new guides writes both sections atomically, skipping existing titles. Team guides are shared with members and used by Ask Mike. Founder-only items use a separate database table restricted to the importing founder’s account and organization. They are read-only in the private section of the knowledge base and are excluded from AI retrieval. The database operator can still access stored records. Never import credentials. A repeated import will not replace edits.
