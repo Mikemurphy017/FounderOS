@@ -15,7 +15,9 @@ export async function cleanImage(data: string) {
     data,
   );
   if (!match) throw Error("image");
-  const img = sharp(Buffer.from(match[2], "base64"), {
+  const bytes = Buffer.from(match[2], "base64");
+  if (bytes.length > 3000000) throw Error("size");
+  const img = sharp(bytes, {
     limitInputPixels: 20000000,
   });
   const meta = await img.metadata();

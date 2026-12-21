@@ -1,10 +1,10 @@
 "use client";
+import { ScreenshotBox, Gallery } from "./screenshots";
 import { Check } from "./check";
 import { AccountMenu } from "./access";
 import { useState, useRef, useEffect } from "react";
 import {
   AudioLines,
-  ImagePlus,
   ArrowUp,
   ArrowUpRight,
   ArrowRight,
@@ -97,8 +97,12 @@ export function Desk() {
     [body, D] = useState(""),
     [title, A] = useState(""),
     [copied, C] = useState(-1);
-  const upload = useRef<HTMLInputElement>(null),
-    input = useRef<HTMLTextAreaElement>(null);
+  const [draftImages, setDraftImages] = useState<string[]>([]);
+  const [savedImages, setSavedImages] = useState<{
+    images: string[];
+    replies: string[];
+  }>({ images: [], replies: [] });
+  const input = useRef<HTMLTextAreaElement>(null);
   const founder = w?.user.role === "founder";
   async function request(payload: object) {
     const res = await fetch("/api/workspace", {
@@ -130,6 +134,15 @@ export function Desk() {
   }
   useEffect(() => {
     load();
+    function preventNavigation(e: DragEvent) {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    }
+    window.addEventListener("dragover", preventNavigation);
+    window.addEventListener("drop", preventNavigation);
+    return () => {
+      window.removeEventListener("dragover", preventNavigation);
+      window.removeEventListener("drop", preventNavigation);
+    };
   }, []);
   function nav(i: number, prefill = "") {
     if (busy) return;
@@ -145,7 +158,19 @@ export function Desk() {
     setTimeout(() => input.current?.focus(), 50);
   }
   function modal(name: string, value = "", item?: Ticket, n?: Note) {
-    M(name);
+    if (busy) return;
+    setDraftImages(name === "Edit guide" ? savedImages.images : []);
+    if (name === "Guide" || name === "Review") {
+      run(async () => {
+        const files = await request({
+          op: "attachments",
+          kind: item ? "request" : "guide",
+          id: item?.id || n?.id,
+        });
+        setSavedImages(files);
+        M(name);
+      });
+    } else M(name);
     D(value);
     R(item);
     N(n);
@@ -154,23 +179,40 @@ export function Desk() {
   }
   function save(status = "Reviewed") {
     run(async () => {
+      const message =
+        body.trim() ||
+        (draftImages.length
+          ? "See attached screenshot" + (draftImages.length > 1 ? "s." : ".")
+          : "");
       const change = review
-        ? { op: "resolve", id: review.id, status, response: body }
+        ? { op: "resolve", id: review.id, status, response: message }
         : form === "Delete guide"
           ? { op: "remove", id: note?.id }
           : form === "Edit guide" || form === "New guide"
             ? { op: "save", id: note?.id || undefined, title, body }
-            : { op: "submit", kind: form, body };
-      set(await request(change));
+            : { op: "submit", kind: form, body: message };
+      // Do not re-encode saved images when only guide text changes.
+      const unchanged =
+        form === "Edit guide" && draftImages === savedImages.images;
+      set(
+        await request({
+          ...change,
+          images: unchanged ? undefined : draftImages,
+        }),
+      );
+      setDraftImages([]);
+      setSavedImages({ images: [], replies: [] });
       M("");
       if (change.op === "submit") T(4);
     });
   }
   function attach(files: File[]) {
+    const current = form ? draftImages : pics;
+    const update = form ? setDraftImages : P;
     if (!files.length) return;
     run(async () => {
       if (
-        files.length + pics.length > 3 ||
+        files.length + current.length > 3 ||
         files.some(
           (f) =>
             !["image/png", "image/jpeg", "image/webp"].includes(f.type) ||
@@ -189,7 +231,22 @@ export function Desk() {
             }),
         ),
       );
-      P([...pics, ...src]);
+      await Promise.all(
+        src.map(async (url) => {
+          const img = new Image();
+          img.src = url;
+          try {
+            await img.decode();
+          } catch {
+            throw Error(
+              "That image could not be read. Try another screenshot.",
+            );
+          }
+          if (img.naturalWidth * img.naturalHeight > 20000000)
+            throw Error("Resize this screenshot to under 20 megapixels.");
+        }),
+      );
+      update([...current, ...src]);
     });
   }
   function ask() {
@@ -357,38 +414,31 @@ export function Desk() {
                   </article>
                 ))
               )}
-              <div
-                className="composer"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  attach(Array.from(e.dataTransfer.files));
-                }}
+              <ScreenshotBox
+                chat
+                images={pics}
+                update={P}
+                attach={attach}
+                error={E}
+                busy={busy}
+                action={
+                  <button
+                    className="send"
+                    disabled={busy || (!text.trim() && !pics.length)}
+                    onClick={ask}
+                    aria-label="Send"
+                  >
+                    <ArrowUp />
+                  </button>
+                }
               >
-                <div className="flex gap-3">
-                  {pics.map((p, i) => (
-                    <button
-                      key={i}
-                      aria-label="Remove image"
-                      onClick={() => P(pics.filter((_, j) => i !== j))}
-                    >
-                      <img src={p} alt="Attachment" />
-                      <X />
-                    </button>
-                  ))}
-                </div>
+                {" "}
                 <textarea
                   ref={input}
                   maxLength={4000}
                   disabled={busy}
                   value={text}
                   placeholder={history.length ? "Ask a follow-up…" : hints[tab]}
-                  onPaste={(e) => {
-                    if (e.clipboardData.files.length) {
-                      e.preventDefault();
-                      attach(Array.from(e.clipboardData.files));
-                    }
-                  }}
                   onChange={(e) => F(e.target.value)}
                   onKeyDown={(e) => {
                     if (
@@ -401,32 +451,7 @@ export function Desk() {
                     }
                   }}
                 />
-                <div className="flex items-center gap-3">
-                  <input
-                    ref={upload}
-                    hidden
-                    type="file"
-                    multiple
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) => {
-                      attach(Array.from(e.target.files || []));
-                      e.target.value = "";
-                    }}
-                  />
-                  <button onClick={() => upload.current?.click()}>
-                    <ImagePlus />
-                    Attach screenshots
-                  </button>
-                  <button
-                    className="send"
-                    disabled={busy || (!text.trim() && !pics.length)}
-                    onClick={ask}
-                    aria-label="Send"
-                  >
-                    <ArrowUp />
-                  </button>
-                </div>
-              </div>
+              </ScreenshotBox>
               <p className="notice">
                 <ShieldCheck />
                 {w.demo
@@ -556,7 +581,11 @@ export function Desk() {
           <div role="dialog" aria-modal="true" className="dialog">
             <div className="row">
               <h2>{form === "Guide" ? title : form}</h2>
-              <button aria-label="Close" onClick={() => modal("")}>
+              <button
+                disabled={busy}
+                aria-label="Close"
+                onClick={() => modal("")}
+              >
                 <X />
               </button>
             </div>
@@ -566,14 +595,17 @@ export function Desk() {
                   {review.author} · {review.kind} · {review.status}
                 </strong>
                 <p className="prose">{review.body}</p>
+                <Gallery images={savedImages.images} />
                 {review.response && (
                   <p className="prose">Founder response — {review.response}</p>
                 )}
+                <Gallery images={savedImages.replies} />
               </>
             )}
             {form === "Guide" ? (
               <>
                 <p className="prose">{body}</p>
+                <Gallery images={savedImages.images} />
                 {founder && (
                   <button
                     onClick={() => modal("Edit guide", body, undefined, note)}
@@ -600,17 +632,30 @@ export function Desk() {
                   )}
                   <p>
                     {form.includes("guide")
-                      ? "Visible to everyone in this workspace and used by AI."
+                      ? "Visible to this workspace. Only the guide text goes to AI."
                       : review
                         ? "Your response is shared with the requester. Update guides separately."
                         : "Shared with the founder. Remove identifying details."}
                   </p>
-                  <textarea
-                    maxLength={6000}
-                    value={body}
-                    placeholder="Describe the decision or proposed change…"
-                    onChange={(e) => D(e.target.value)}
-                  />
+                  <p className="text-xs mt-1">
+                    Redact private details. Attached screenshots are saved with
+                    this record.
+                  </p>
+                  <ScreenshotBox
+                    images={draftImages}
+                    update={setDraftImages}
+                    busy={busy}
+                    attach={attach}
+                    error={E}
+                  >
+                    <textarea
+                      disabled={busy}
+                      maxLength={6000}
+                      value={body}
+                      placeholder="Describe the decision or proposed change…"
+                      onChange={(e) => D(e.target.value)}
+                    />
+                  </ScreenshotBox>
                   <div className="flex gap-3">
                     {form === "Edit guide" && (
                       <button
@@ -627,7 +672,11 @@ export function Desk() {
                         <button
                           className="primary"
                           key={s}
-                          disabled={busy || !body.trim()}
+                          disabled={
+                            busy ||
+                            (!body.trim() &&
+                              (!draftImages.length || form.includes("guide")))
+                          }
                           onClick={() => save(s)}
                         >
                           {s === "Approved" ? "Approve" : "Decline"}
@@ -635,7 +684,11 @@ export function Desk() {
                       ))
                     ) : (
                       <button
-                        disabled={busy || !body.trim()}
+                        disabled={
+                          busy ||
+                          (!body.trim() &&
+                            (!draftImages.length || form.includes("guide")))
+                        }
                         className="primary"
                         onClick={() => save()}
                       >

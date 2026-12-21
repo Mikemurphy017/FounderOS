@@ -9,7 +9,8 @@ import {
 } from "../../../lib/accounts";
 import { Pool } from "pg";
 import { init, settings, example, change, store } from "../../../lib/store";
-import { answer, prompt } from "../../../lib/assist";
+import { z } from "zod";
+import { answer, prompt, cleanImage } from "../../../lib/assist";
 const demo =
   process.env.NODE_ENV === "development" &&
   process.env.LOCAL_DEMO === "1" &&
@@ -101,6 +102,18 @@ export async function POST(r: NextRequest) {
       : await auth.identity(token);
     if (!user) return fail("Sign in again.", 401);
     const db = store(q, user);
+    if (data?.op === "attachments") {
+      const target = z
+        .object({ kind: z.enum(["request", "guide"]), id: z.uuid() })
+        .safeParse(data);
+      if (!target.success) return fail("Invalid record");
+      const files = await db.attachments(target.data.kind, target.data.id);
+      return files
+        ? Response.json(files, {
+            headers: { "Cache-Control": "private, no-store" },
+          })
+        : fail("Record unavailable.", 404);
+    }
     if (data?.op === "ask") {
       const x = prompt.safeParse(data);
       if (!x.success) return fail("Check the question and image sizes.");
@@ -126,7 +139,27 @@ export async function POST(r: NextRequest) {
     if (data?.op !== "load") {
       const c = change.safeParse(data);
       if (!c.success) return fail("Check the required fields and length.");
-      if (!(await db.write(c.data)))
+      if (user.role !== "founder" && c.data.op !== "submit")
+        return fail("Founder access required.", 403);
+      const parsed = prompt.shape.images.optional().safeParse(data.images);
+      if (!parsed.success) return fail("Choose up to three screenshots.");
+      const images: string[] = [];
+      if (parsed.data?.length) {
+        if (!(await db.quota()))
+          return fail("Hourly limit reached. Try again next hour.", 429);
+        try {
+          for (const src of parsed.data) {
+            const image = await cleanImage(src);
+            if (image.length > 4000024) throw Error("size");
+            images.push(image);
+          }
+        } catch {
+          return fail(
+            "Use a readable PNG, JPEG or WebP screenshot up to 3 MB.",
+          );
+        }
+      }
+      if (!(await db.write(c.data, parsed.data ? images : undefined)))
         return fail(
           "No change made. Check access, duplicate titles or a previous decision.",
           409,

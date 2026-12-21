@@ -64,6 +64,12 @@ export async function init(q: Query, config?: Settings) {
     "CREATE TABLE IF NOT EXISTS usage_hour(uid text primary key,period timestamptz, n int)",
   );
   await q("CREATE TABLE IF NOT EXISTS provisioned(org text primary key)");
+  await q(
+    "ALTER TABLE requests ADD COLUMN IF NOT EXISTS images jsonb NOT NULL DEFAULT '[]', ADD COLUMN IF NOT EXISTS replies jsonb NOT NULL DEFAULT '[]'",
+  );
+  await q(
+    "ALTER TABLE guide ADD COLUMN IF NOT EXISTS images jsonb NOT NULL DEFAULT '[]'",
+  );
   if (!config?.notes.length) return;
   await q(
     `with fresh as (insert into provisioned values ($2) on conflict do nothing returning org)
@@ -120,31 +126,44 @@ export function store(q: Query, u: User) {
         )
       ).rows as Ticket[];
     },
-    async write(c: z.infer<typeof change>) {
+    async attachments(kind: "request" | "guide", id: string) {
+      const result =
+        kind === "request"
+          ? await q(
+              "select images,replies from requests where org=$1 and id=$2 and (uid=$3 or $4)",
+              [u.org, id, u.id, admin],
+            )
+          : await q(
+              "select images,'[]'::jsonb as replies from guide where org=$1 and id=$2",
+              [u.org, id],
+            );
+      return result.rows[0];
+    },
+    async write(c: z.infer<typeof change>, images?: string[]) {
+      const files = images ? JSON.stringify(images) : null;
       const run = async (s: string, a: unknown[]) =>
         (await q(s + " returning id", [u.org, ...a])).rows.length === 1;
       if (c.op === "submit")
         return run(
-          "insert into requests(org,uid,author,kind,body) values($1,$2,$3,$4,$5)",
-          [u.id, u.name, c.kind, c.body],
+          "insert into requests(org,uid,author,kind,body,images) values($1,$2,$3,$4,$5,$6::jsonb)",
+          [u.id, u.name, c.kind, c.body, files ?? "[]"],
         );
       if (!admin) return false;
       if (c.op === "resolve")
         return run(
-          "update requests set status=$2,response=$3,reviewer=$4 where org=$1 and id=$5 and status='Pending'",
-          [c.status, c.response, u.id, c.id],
+          "update requests set status=$2,response=$3,reviewer=$4,replies=$6::jsonb where org=$1 and id=$5 and status='Pending'",
+          [c.status, c.response, u.id, c.id, files ?? "[]"],
         );
       if (c.op === "remove")
         return run("delete from guide where org=$1 and id=$2", [c.id]);
       return c.id
-        ? run("update guide set title=$2,body=$3 where org=$1 and id=$4", [
-            c.title,
-            c.body,
-            c.id,
-          ])
+        ? run(
+            "update guide set title=$2,body=$3,images=coalesce($5::jsonb,images) where org=$1 and id=$4",
+            [c.title, c.body, c.id, files],
+          )
         : run(
-            "insert into guide(org,title,body) values($1,$2,$3) on conflict do nothing",
-            [c.title, c.body],
+            "insert into guide(org,title,body,images) values($1,$2,$3,$4::jsonb) on conflict do nothing",
+            [c.title, c.body, files ?? "[]"],
           );
     },
   };

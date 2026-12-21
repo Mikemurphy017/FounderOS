@@ -30,12 +30,26 @@ test("tenant and role isolation, lifecycle, initialization and quota", async () 
         false,
       );
     }
-    assert.equal(await f.write({ ...note, op: "save", body: "updated" }), true);
+    assert.equal(
+      await f.write({ ...note, op: "save", body: "updated" }, ["guide"]),
+      true,
+    );
     assert.equal((await a.notes())[0].body, "updated");
-    assert.ok(await a.write({ op: "submit", kind: "Approval", body: "Test" }));
+    assert.ok(
+      await a.write({ op: "submit", kind: "Approval", body: "Test" }, [
+        "screenshot",
+      ]),
+    );
     assert.deepEqual(await b.tickets(), []);
     assert.deepEqual(await other.tickets(), []);
     const id = (await f.tickets())[0].id;
+    assert.deepEqual((await a.attachments("guide", note.id)).images, ["guide"]);
+    assert.equal(await other.attachments("guide", note.id), undefined);
+    assert.equal(await other.attachments("request", id), undefined);
+    assert.equal(await b.attachments("request", id), undefined);
+    assert.deepEqual((await f.attachments("request", id)).images, [
+      "screenshot",
+    ]);
     const decision = {
       op: "resolve" as const,
       id,
@@ -44,7 +58,12 @@ test("tenant and role isolation, lifecycle, initialization and quota", async () 
     };
     for (const user of [a, b, other])
       assert.equal(await user.write(decision), false);
-    assert.ok(await f.write(decision));
+    assert.ok(await f.write(decision, ["response"]));
+    assert.deepEqual(await a.attachments("request", id), {
+      images: ["screenshot"],
+      replies: ["response"],
+    });
+    assert.equal("images" in (await a.tickets())[0], false);
     assert.equal(await f.write(decision), false);
     assert.equal((await a.tickets())[0].response, "reviewed");
     for (let i = 0; i < 30; i++) assert.ok(await a.quota());
