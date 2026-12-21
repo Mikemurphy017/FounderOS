@@ -134,8 +134,10 @@ export async function POST(r: NextRequest) {
       if (!(await db.quota()))
         return fail("Hourly limit reached. Try again next hour.", 429);
       try {
+        const result = await answer(x.data, notes, key, targets);
         return Response.json({
-          answer: await answer(x.data, notes, key, targets),
+          ...result,
+          answer: [result.draft, result.answer].filter(Boolean).join("\n\n"),
         });
       } catch {
         return fail(

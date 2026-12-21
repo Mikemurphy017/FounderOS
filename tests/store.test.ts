@@ -105,6 +105,7 @@ test("reject bad uploads, strip metadata and send vision input with storage off"
               text: JSON.stringify({
                 answer: "ok",
                 guideTitle: "Unknown",
+                draft: null,
                 campaign: null,
               }),
             },
@@ -114,17 +115,19 @@ test("reject bad uploads, strip metadata and send vision input with storage off"
     });
   });
   assert.equal(
-    await answer(
-      {
-        op: "ask",
-        images: [data],
-        mode: "Screenshots",
-        question: "test",
-        history: [],
-      },
-      [],
-      "fake",
-    ),
+    (
+      await answer(
+        {
+          op: "ask",
+          images: [data],
+          mode: "Screenshots",
+          question: "test",
+          history: [],
+        },
+        [],
+        "fake",
+      )
+    ).answer,
     "ok",
   );
 });
@@ -149,6 +152,7 @@ test("Ask uses workspace thresholds for weak lead conversion and validates sourc
     const text = JSON.stringify({
       answer: "Review scheduling",
       guideTitle: "Launch",
+      draft: null,
       campaign: { days: 21, acceptance: 29, replies: 23, leads },
     });
     return Response.json({
@@ -170,8 +174,102 @@ test("Ask uses workspace thresholds for weak lead conversion and validates sourc
       example.targets,
     );
   const result = await ask();
-  assert.match(result, /Test a new message hook first/);
-  assert.doesNotMatch(result, /scheduling/);
+  assert.match(result.answer, /Test a new message hook first/);
+  assert.doesNotMatch(result.answer, /scheduling/);
   leads = 3;
-  assert.match(await ask(), /Review scheduling.*Source — Launch/s);
+  assert.deepEqual(await ask(), {
+    answer: "Review scheduling",
+    source: "Launch",
+  });
+});
+
+import { reference } from "../lib/reference";
+test("selects relevant approved examples even beyond the prompt size limit", () => {
+  const notes = Array.from({ length: 24 }, (_, i) => ({
+    id: String(i),
+    title: "Example " + i,
+    body: "x".repeat(5800),
+  }));
+  notes.push({ id: "25", title: "Scheduling", body: "Offer a slot." });
+  const refs = reference(notes, "Scheduling", "Ask Mike");
+  assert.equal(refs[0].title, "Scheduling");
+  assert.ok(JSON.stringify(refs).length < 68002);
+});
+test("separate draft, advice and verified source in either chat mode", async (t) => {
+  const reply = {
+    answer: "",
+    guideTitle: "Replies",
+    draft: "What does that cover today?" as string | null,
+    campaign: null,
+  };
+  t.mock.method(globalThis, "fetch", async (_: string, config: RequestInit) => {
+    const req = JSON.parse(String(config.body));
+    assert.ok(req.text.format.schema.required.includes("draft"));
+    assert.match(req.instructions, /write the actual message in draft/);
+    return Response.json({
+      status: "completed",
+      output: [
+        { content: [{ type: "output_text", text: JSON.stringify(reply) }] },
+      ],
+    });
+  });
+  const ask = (mode: "Ask Mike" | "Reply assistant" = "Ask Mike") =>
+    answer(
+      {
+        op: "ask",
+        mode,
+        question: "How do I respond?",
+        history: [],
+        images: [],
+      },
+      [{ id: "1", title: "Replies", body: "Clarify scope." }],
+      "fake",
+    );
+  assert.deepEqual(await ask(), {
+    answer: "",
+    draft: reply.draft,
+    source: "Replies",
+  });
+  reply.guideTitle = "Unknown";
+  assert.ok(!(await ask()).draft);
+  reply.guideTitle = "Replies";
+  reply.draft = "Ask them about coverage.";
+  assert.ok(!(await ask("Reply assistant")).draft);
+  reply.draft = null;
+  reply.answer = "Stop outreach.";
+  assert.equal((await ask()).answer, "Stop outreach.");
+});
+
+test("retry coaching once for a direct request, keeping the source outside the message", async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    const text = JSON.stringify({
+      campaign: null,
+      guideTitle: "Objections",
+      ...(++calls === 1
+        ? {
+            answer: "Acknowledge the concern and ask about scope.",
+            draft: null,
+          }
+        : { answer: "", draft: "What does the existing agreement cover?" }),
+    });
+    return Response.json({
+      status: "completed",
+      output: [{ content: [{ type: "output_text", text }] }],
+    });
+  });
+  const result = await answer(
+    {
+      op: "ask",
+      question: "How should I respond?",
+      history: [],
+      images: [],
+      mode: "Ask Mike",
+    },
+    [{ id: "1", title: "Objections", body: "Clarify the scope." }],
+    "fake",
+  );
+  assert.equal(calls, 2);
+  assert.equal(result.draft, "What does the existing agreement cover?");
+  assert.equal(result.source, "Objections");
 });

@@ -60,7 +60,7 @@ const cards = [
   "Diagnose a campaign",
   "Draft a LinkedIn reply",
 ];
-type Turn = { q: string; a: string };
+type Turn = { q: string; a: string; draft?: string; source?: string };
 function Wave() {
   return (
     <svg
@@ -267,7 +267,15 @@ export function Desk() {
     });
   }
   function ask() {
-    const q = text.trim() || (pics.length ? starts[0] : "");
+    const q =
+      text.trim() ||
+      (pics.length
+        ? tab === 3
+          ? "Draft a reply to the latest incoming message."
+          : tab === 2
+            ? starts[0]
+            : "Read the screenshot. If it shows a conversation, draft a reply to the latest incoming message. Otherwise analyze the visible information."
+        : "");
     if (!q) return;
     if (tab === 1 && !pics.length && !history.length) {
       E("Attach a screenshot to start.");
@@ -279,9 +287,12 @@ export function Desk() {
         question: q,
         mode: tabs[tab],
         images: pics,
-        history: history.slice(-4),
+        history: history.slice(-4).map(({ q, a }) => ({ q, a })),
       });
-      H([...history, { q, a: result.answer }]);
+      H([
+        ...history,
+        { q, a: result.answer, draft: result.draft, source: result.source },
+      ]);
       F("");
       P([]);
       setTimeout(() => input.current?.scrollIntoView({ block: "end" }), 100);
@@ -406,16 +417,31 @@ export function Desk() {
                     <div className="eyebrow">
                       <AudioLines /> Ask Mike AI
                     </div>
-                    <p className="prose">{turn.a}</p>
+                    {turn.draft && <strong>Suggested reply</strong>}
+                    <p className="prose">{turn.draft || turn.a}</p>
+                    {turn.draft && turn.a.length > turn.draft.length && (
+                      <p className="text-sm mb-3">
+                        {turn.a.slice(turn.draft.length).trim()}
+                      </p>
+                    )}
+                    {turn.source && (
+                      <p className="text-sm mb-3">Source — {turn.source}</p>
+                    )}
                     <div className="flex flex-wrap gap-4">
                       <button
                         onClick={async () => {
-                          await navigator.clipboard.writeText(turn.a);
+                          await navigator.clipboard.writeText(
+                            turn.draft || turn.a,
+                          );
                           C(i);
                         }}
                       >
                         <Copy />
-                        {copied === i ? "Copied" : "Copy"}
+                        {copied === i
+                          ? "Copied"
+                          : turn.draft
+                            ? "Copy reply"
+                            : "Copy"}
                       </button>
                       <button
                         onClick={() =>
@@ -626,6 +652,20 @@ export function Desk() {
                   <p className="prose">Founder response — {review.response}</p>
                 )}
                 <Gallery images={savedImages.replies} />
+                {founder &&
+                  review.kind === "Correction" &&
+                  review.status === "Reviewed" &&
+                  review.response && (
+                    <button
+                      onClick={() => {
+                        modal("New guide", review.response);
+                        A("Approved example · ");
+                      }}
+                    >
+                      <Plus />
+                      Create team guide from response
+                    </button>
+                  )}
               </>
             )}
             {form === "Guide" ? (
@@ -648,6 +688,48 @@ export function Desk() {
             ) : (
               (!review || (founder && review.status === "Pending")) && (
                 <>
+                  {form === "New guide" && (
+                    <label>
+                      Load a guide for review (.txt or .md)
+                      <input
+                        type="file"
+                        accept=".txt,.md"
+                        disabled={busy}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          run(async () => {
+                            if (
+                              file.size > 24000 ||
+                              !/[.](txt|md)$/i.test(file.name)
+                            )
+                              throw Error(
+                                "Choose a short text or Markdown guide.",
+                              );
+                            const content = (await file.text()).trim();
+                            if (
+                              !content ||
+                              content.length > 6000 ||
+                              content.includes("\0")
+                            )
+                              throw Error(
+                                "Choose a guide with 1 to 6,000 characters.",
+                              );
+                            if (
+                              body.trim() &&
+                              !window.confirm(
+                                "Replace the current draft with this file?",
+                              )
+                            )
+                              return;
+                            A(file.name.replace(/\.[^.]+$/, "").slice(0, 80));
+                            D(content);
+                          });
+                        }}
+                      />
+                    </label>
+                  )}
                   {form.includes("guide") && (
                     <input
                       maxLength={80}
@@ -658,9 +740,9 @@ export function Desk() {
                   )}
                   <p>
                     {form.includes("guide")
-                      ? "Visible to this workspace. Only the guide text goes to AI."
+                      ? "Saving shares the title and text with your team and Ask Mike. Include the situation and preferred answer. Remove private details first."
                       : review
-                        ? "Your response is shared with the requester. Update guides separately."
+                        ? "The requester and founders can see your response. Reopen a reviewed correction to create a team guide."
                         : "Shared with the founder. Remove identifying details."}
                   </p>
                   <p className="text-xs mt-1">

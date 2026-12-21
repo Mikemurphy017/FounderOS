@@ -48,3 +48,9 @@ For the native browser test, use a fresh development server bound to 127.0.0.1 o
 Ask Mike uses the same workspace thresholds as the calculator for low lead counts with healthy engagement. The model extracts the metrics, and the server checks the thresholds. The source label uses a matching workspace guide title or the configured benchmarks for the calculated answer. With neither guides nor targets, the assistant prompts for setup.
 
 New corrections include editable copies of the question and answer. Redact them before submission. Reviewing a correction records feedback. Edit the relevant guide separately to change shared guidance.
+
+## Reply drafts and team examples
+
+Ask Mike and Reply assistant return separate draft and source fields. Copy reply copies the draft alone. A request for wording may retry once within the same timeout if the first answer sounds like coaching. Both requests use the same redacted inputs and may incur API fees. OPENAI_MODEL overrides the default gpt-5.4-mini. The model must support images and strict structured responses.
+
+Founders can reopen a reviewed correction and choose Create team guide from response. Only the founder response goes into the draft. Add a de-identified situation, review the text and save to share it with the workspace. A New guide can also preview a text or Markdown file locally before saving. Only the saved guides in the current organization supply shared memory. Larger libraries use a limited selection ranked by terms and topic. No automatic inbox, chat, personal memory or private repository access is included.

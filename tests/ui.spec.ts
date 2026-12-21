@@ -44,3 +44,61 @@ test("desktop and phone pilot flow", async ({ page }) => {
   await expect(page.getByText("Quick actions")).toBeVisible();
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
 });
+
+test("copy only outbound text, review corrections privately and preview guides", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(60000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const draft = "What does that include?";
+  await page.route("**/api/workspace", async (route) => {
+    if (route.request().postDataJSON().op === "ask")
+      await route.fulfill({
+        json: {
+          draft,
+          answer: draft + "\n\nPrivate reasoning",
+          source: "Example guide",
+        },
+      });
+    else await route.continue();
+  });
+  await page.goto("http://127.0.0.1:3000");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click({ timeout: 15000 });
+  await page.locator("textarea").fill("Private question");
+  await click("Send");
+  await click("Copy reply");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(draft);
+  await click("Suggest correction");
+  await page.locator("textarea").last().fill("Private suggestion");
+  await click("Submit");
+  await page
+    .locator(".ticket")
+    .filter({ hasText: "Private question" })
+    .first()
+    .click();
+  await page.locator("textarea").last().fill("Reviewed public wording");
+  await click("Mark reviewed");
+  await page
+    .locator(".ticket")
+    .filter({ hasText: "Private question" })
+    .first()
+    .click();
+  await click("Create team guide from response");
+  await expect(page.locator("textarea").last()).toHaveValue(
+    "Reviewed public wording",
+  );
+  await click("Close");
+  await click("Knowledge base");
+  await click("New guide");
+  await page
+    .getByLabel(/Load a guide/)
+    .setInputFiles({
+      name: "Scope.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Clarify scope."),
+    });
+  await expect(page.locator("textarea").last()).toHaveValue("Clarify scope.");
+  await expect(page.getByPlaceholder("Guide title")).toHaveValue("Scope");
+});
