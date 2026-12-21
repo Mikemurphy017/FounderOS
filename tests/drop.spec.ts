@@ -54,10 +54,20 @@ test("drop screenshots in every composer and reopen saved images", async ({
   await drop(4);
   await expect(page.getByText(/Choose up to three/)).toBeVisible();
   await click("Suggest correction");
+  await expect(page.getByLabel("Original AI answer")).toHaveValue(
+    "Pilot analysis",
+  );
+  await expect(target).toHaveValue("");
+  await target.fill("Try another opening");
   await drop();
   await expect(preview).toBeVisible();
   await click("Submit");
   await expect(page.locator(".ticket").first()).toBeVisible();
+  await page.locator(".ticket").first().click();
+  await expect(page.locator(".prose").first()).toContainText(
+    "Original AI answer Pilot analysis Suggested correction Try another opening",
+  );
+  await click("Close");
   await click("New request");
   await drop();
   await expect(preview).toBeVisible();

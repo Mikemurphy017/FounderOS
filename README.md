@@ -44,3 +44,7 @@ The calculator reads the configured workspace targets. Review lists show at most
 Run `npm test` and `npm run build`. For UI tests, run the local demo on port 3000 with a clean database. Install Playwright Chromium or point CHROMIUM_PATH to your Chromium executable, then run `npx playwright test tests/ui.spec.ts tests/drop.spec.ts --workers=1`. Tests use synthetic data and a mocked OpenAI response. They do not validate live services.
 
 For the native browser test, use a fresh development server bound to 127.0.0.1 on port 3000. Set LOCAL_AUTH_TEST=1 and a temporary random FOUNDER_SETUP_CODE in both the server and test environments. Run `npx playwright test tests/auth.spec.ts` with LOCAL_DEMO unset. This uses in-memory test data.
+
+Ask Mike uses the same workspace thresholds as the calculator for low lead counts with healthy engagement. The model extracts the metrics, and the server checks the thresholds. The source label uses a matching workspace guide title or the configured benchmarks for the calculated answer. With neither guides nor targets, the assistant prompts for setup.
+
+New corrections include editable copies of the question and answer. Redact them before submission. Reviewing a correction records feedback. Edit the relevant guide separately to change shared guidance.

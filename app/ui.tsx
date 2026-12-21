@@ -94,6 +94,7 @@ export function Desk() {
     [review, R] = useState<Ticket>(),
     [note, N] = useState<Note>(),
     [form, M] = useState(""),
+    [original, setOriginal] = useState<Turn>({ q: "", a: "" }),
     [body, D] = useState(""),
     [title, A] = useState(""),
     [copied, C] = useState(-1);
@@ -190,7 +191,23 @@ export function Desk() {
           ? { op: "remove", id: note?.id }
           : form === "Edit guide" || form === "New guide"
             ? { op: "save", id: note?.id || undefined, title, body }
-            : { op: "submit", kind: form, body: message };
+            : {
+                op: "submit",
+                kind: form,
+                body:
+                  form === "Correction"
+                    ? [
+                        "Question",
+                        original.q || "[removed]",
+                        "",
+                        "Original AI answer",
+                        original.a || "[removed]",
+                        "",
+                        "Suggested correction",
+                        message,
+                      ].join("\n")
+                    : message,
+              };
       // Do not re-encode saved images when only guide text changes.
       const unchanged =
         form === "Edit guide" && draftImages === savedImages.images;
@@ -282,6 +299,15 @@ export function Desk() {
         )}
       </div>
     );
+  const coverage = (
+    <p className="text-sm my-2">
+      {w.notes.length} guides · Campaign benchmarks{" "}
+      {w.targets ? "configured" : "missing"}
+      {founder &&
+        !w.targets &&
+        " — Set TEAM_CONFIG_JSON in Railway to enable campaign benchmarks."}
+    </p>
+  );
   const pending = w.tickets.filter((t) => t.status === "Pending").length;
   const list = w.notes.filter((n) =>
     (n.title + " " + n.body).toLowerCase().includes(filter.toLowerCase()),
@@ -400,12 +426,10 @@ export function Desk() {
                         Request approval
                       </button>
                       <button
-                        onClick={() =>
-                          modal(
-                            "Correction",
-                            turn.q + "\n\nSuggested correction\n",
-                          )
-                        }
+                        onClick={() => {
+                          setOriginal(turn);
+                          modal("Correction");
+                        }}
                       >
                         <PenLine />
                         Suggest correction
@@ -482,6 +506,7 @@ export function Desk() {
                       View all <ArrowRight />
                     </button>
                   </div>
+                  {coverage}
                   {w.notes.slice(0, 3).map((n) => (
                     <button
                       key={n.id}
@@ -549,6 +574,7 @@ export function Desk() {
                 </>
               ) : (
                 <>
+                  {coverage}
                   <label className="search">
                     <Search />
                     <input
@@ -641,6 +667,31 @@ export function Desk() {
                     Redact private details. Attached screenshots are saved with
                     this record.
                   </p>
+                  {form === "Correction" && (
+                    <>
+                      <label>
+                        Question
+                        <textarea
+                          maxLength={4000}
+                          value={original.q}
+                          onChange={(e) =>
+                            setOriginal({ ...original, q: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Original AI answer
+                        <textarea
+                          maxLength={7000}
+                          value={original.a}
+                          onChange={(e) =>
+                            setOriginal({ ...original, a: e.target.value })
+                          }
+                        />
+                      </label>
+                      <strong>Your correction</strong>
+                    </>
+                  )}
                   <ScreenshotBox
                     images={draftImages}
                     update={setDraftImages}
@@ -652,7 +703,11 @@ export function Desk() {
                       disabled={busy}
                       maxLength={6000}
                       value={body}
-                      placeholder="Describe the decision or proposed change…"
+                      placeholder={
+                        form === "Correction"
+                          ? "What should the answer have been?"
+                          : "Describe the decision or proposed change…"
+                      }
                       onChange={(e) => D(e.target.value)}
                     />
                   </ScreenshotBox>

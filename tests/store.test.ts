@@ -97,7 +97,20 @@ test("reject bad uploads, strip metadata and send vision input with storage off"
     assert.equal(req.input[0].content[1].image_url, cleaned);
     return Response.json({
       status: "completed",
-      output: [{ content: [{ type: "output_text", text: "ok" }] }],
+      output: [
+        {
+          content: [
+            {
+              type: "output_text",
+              text: JSON.stringify({
+                answer: "ok",
+                guideTitle: "Unknown",
+                campaign: null,
+              }),
+            },
+          ],
+        },
+      ],
     });
   });
   assert.equal(
@@ -125,4 +138,40 @@ test("meeting interest and follow-through are separate", () => {
   assert.match(diagnose(14, 25, 20, 4, 4), /are met/);
   assert.match(diagnose(9, 1, 0, 0, 0), /Early/);
   assert.throws(() => diagnose(21, 40, 20, 1, 2));
+});
+
+test("Ask uses workspace thresholds for weak lead conversion and validates sources", async (t) => {
+  let leads = 1;
+  t.mock.method(globalThis, "fetch", async (_: string, config: RequestInit) => {
+    const req = JSON.parse(String(config.body));
+    assert.match(req.instructions, /minimum acceptance 22%/);
+    assert.equal(req.text.format.strict, true);
+    const text = JSON.stringify({
+      answer: "Review scheduling",
+      guideTitle: "Launch",
+      campaign: { days: 21, acceptance: 29, replies: 23, leads },
+    });
+    return Response.json({
+      status: "completed",
+      output: [{ content: [{ type: "output_text", text }] }],
+    });
+  });
+  const ask = () =>
+    answer(
+      {
+        op: "ask",
+        question: "Review this campaign",
+        images: [],
+        mode: "Ask Mike",
+        history: [],
+      },
+      [{ id: "a", title: "Launch", body: "Check lead counts." }],
+      "fake",
+      example.targets,
+    );
+  const result = await ask();
+  assert.match(result, /Test a new message hook first/);
+  assert.doesNotMatch(result, /scheduling/);
+  leads = 3;
+  assert.match(await ask(), /Review scheduling.*Source — Launch/s);
 });

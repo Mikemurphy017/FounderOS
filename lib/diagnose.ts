@@ -1,3 +1,24 @@
+export function needsHook(
+  days: number,
+  acceptance: number,
+  replies: number,
+  leads: number,
+  [start, end, a, r, l]: number[],
+) {
+  return (
+    days >= start &&
+    days <= end &&
+    acceptance >= a &&
+    acceptance <= 100 &&
+    replies >= r &&
+    replies <= 100 &&
+    leads >= 0 &&
+    leads < l &&
+    Number.isInteger(leads)
+  );
+}
+export const hookAction =
+  "Test a new message hook first. Keep the audience unchanged and use the objections in the replies to shape the new opening.";
 export function diagnose(
   days: number,
   acceptance: number,
@@ -30,10 +51,16 @@ export function diagnose(
     );
   if (replies < minReply)
     result.push("Review whether the opener speaks to the audience’s problem.");
-  if (leads < minLead && acceptance >= minAccept && replies >= minReply)
-    result.push(
-      "Engagement meets both benchmarks but leads are below target. Review objections and test a new hook.",
-    );
+  if (
+    needsHook(days, acceptance, replies, leads, [
+      start,
+      end,
+      minAccept,
+      minReply,
+      minLead,
+    ])
+  )
+    result.push(hookAction);
   if (leads > booked)
     result.push(
       "Check scheduling for " +

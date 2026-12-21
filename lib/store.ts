@@ -79,11 +79,13 @@ export async function init(q: Query, config?: Settings) {
 }
 const body = z.string().trim().min(1).max(6000);
 export const change = z.discriminatedUnion("op", [
-  z.object({
-    op: z.literal("submit"),
-    kind: z.enum(["Approval", "Correction"]),
-    body,
-  }),
+  z
+    .object({
+      op: z.literal("submit"),
+      kind: z.enum(["Approval", "Correction"]),
+      body: z.string().trim().min(1).max(17100),
+    })
+    .refine((x) => x.kind === "Correction" || x.body.length <= 6000),
   z.object({
     op: z.literal("resolve"),
     id: z.uuid(),

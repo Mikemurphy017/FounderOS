@@ -114,6 +114,8 @@ export async function POST(r: NextRequest) {
           })
         : fail("Record unavailable.", 404);
     }
+    const config = configuration();
+    const targets = config?.org === user.org ? config?.targets : undefined;
     if (data?.op === "ask") {
       const x = prompt.safeParse(data);
       if (!x.success) return fail("Check the question and image sizes.");
@@ -123,11 +125,17 @@ export async function POST(r: NextRequest) {
           "AI is offline. Configure the OpenAI key in a live workspace.",
           503,
         );
+      const notes = await db.notes();
+      if (!notes.length && !targets)
+        return fail(
+          "The team playbook is empty. Ask the founder to add guides or configure campaign benchmarks.",
+          503,
+        );
       if (!(await db.quota()))
         return fail("Hourly limit reached. Try again next hour.", 429);
       try {
         return Response.json({
-          answer: await answer(x.data, await db.notes(), key),
+          answer: await answer(x.data, notes, key, targets),
         });
       } catch {
         return fail(
@@ -165,11 +173,10 @@ export async function POST(r: NextRequest) {
           409,
         );
     }
-    const config = configuration();
     return Response.json(
       {
         user,
-        targets: config?.org === user.org ? config?.targets : undefined,
+        targets,
         notes: await db.notes(),
         tickets: await db.tickets(),
         demo,
